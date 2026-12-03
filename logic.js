@@ -349,20 +349,22 @@ export function round2(value) {
   return Math.round(n * 100) / 100;
 }
 
-export function estimateYarn(cells, colors, gauge, mode = "knit") {
+export function estimateYarn(cells, colors, gauge, mode = "knit", options = {}) {
   const rows = Array.isArray(cells) ? cells.length : 0;
   const cols = rows ? cells[0].length : 0;
   const palette = Array.isArray(colors) ? colors : [];
   const safeGauge = gauge && gauge.stitches > 0 && gauge.rows > 0
     ? gauge
     : GAUGES[1];
+  const strands = clampInt(options.strands ?? 2, 1, 3, 2);
+  const allowance = clampInt(options.allowance ?? 0, 0, 50, 0);
   let cmPerStitch;
   if (mode === "cross") {
     const count = safeGauge.count > 0
       ? safeGauge.count
       : (safeGauge.stitches / 10) * 2.54;
     const cellCm = 2.54 / Math.max(1, count);
-    cmPerStitch = 2 * Math.SQRT2 * cellCm * 1.15 * 2;
+    cmPerStitch = 2 * Math.SQRT2 * cellCm * 1.15 * strands;
   } else {
     cmPerStitch = 4 * (10 / safeGauge.stitches);
   }
@@ -374,11 +376,15 @@ export function estimateYarn(cells, colors, gauge, mode = "knit") {
     }
   }
   const totalStitches = rows * cols;
+  const factor = 1 + allowance / 100;
   return {
     cmPerStitch: round2(cmPerStitch),
     counts,
-    perColorMeters: counts.map((n) => round2((n * cmPerStitch) / 100)),
-    totalMeters: round2((totalStitches * cmPerStitch) / 100),
+    perColorMeters: counts.map((n) => round2((n * cmPerStitch * factor) / 100)),
+    totalMeters: round2((totalStitches * cmPerStitch * factor) / 100),
+    baseTotalMeters: round2((totalStitches * cmPerStitch) / 100),
+    allowancePercent: allowance,
+    strands,
   };
 }
 
@@ -430,6 +436,8 @@ export function createProject(state, id, nowIso) {
     ),
     mode,
     gaugeId,
+    strands: clampInt(state.strands, 1, 3, 2),
+    allowance: clampInt(state.allowance, 10, 20, 10),
     customGauge: {
       stitches: clampInt(custom.stitches, 4, 80, 22),
       rows: clampInt(custom.rows, 4, 80, 30),
@@ -440,6 +448,21 @@ export function createProject(state, id, nowIso) {
       name: String(c.name || ""),
     })),
   };
+}
+
+export function projectGaugeLabel(project) {
+  if (!project) return "";
+  const mode = project.mode === "cross" ? "cross" : "knit";
+  const gauge = resolveGauge({
+    mode,
+    gaugeId: project.gaugeId,
+    custom: project.customGauge || {},
+  });
+  if (mode === "cross") {
+    const strands = clampInt(project.strands, 1, 3, 2);
+    return `${gauge.name} · ${strands}가닥`;
+  }
+  return gauge.name;
 }
 
 export function addProject(list, project, limit = 24) {

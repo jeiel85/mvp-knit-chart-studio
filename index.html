@@ -107,6 +107,16 @@
             </div>
           </fieldset>
 
+          <div class="field" id="strand-field" hidden>
+            <label for="strand-input">십자수 실 가닥 수</label>
+            <select id="strand-input" name="strands">
+              <option value="1">1가닥</option>
+              <option value="2" selected>2가닥</option>
+              <option value="3">3가닥</option>
+            </select>
+            <p class="help">한 코를 놓을 때 쓰는 실 가닥 수예요.</p>
+          </div>
+
           <div class="field">
             <div class="label-row">
               <label for="cols-input">도안 가로 코 수</label>
@@ -132,6 +142,15 @@
             </div>
             <input id="palette-count" name="paletteCount" type="range" min="2" max="6" step="1" value="3" />
             <p class="help">첫 색은 배경, 나머지는 글자에 가로 줄무늬로 들어가요.</p>
+          </div>
+
+          <div class="field">
+            <div class="label-row">
+              <label for="allowance-input">실 소요량 여유분</label>
+              <output id="allowance-output" for="allowance-input">+10%</output>
+            </div>
+            <input id="allowance-input" name="allowance" type="range" min="10" max="20" step="5" value="10" />
+            <p class="help">실이 모자라지 않도록 추정 미터에 더해요.</p>
           </div>
 
           <fieldset class="palette-field">
@@ -186,9 +205,11 @@
           </div>
 
           <div id="stats" class="stats"></div>
+          <p id="print-meta" class="print-meta"></p>
 
           <div class="actions">
             <button type="button" id="download-png">PNG 저장</button>
+            <button type="button" id="print-chart">인쇄</button>
             <button type="button" id="copy-instructions" class="ghost">안내 복사</button>
           </div>
 

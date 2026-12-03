@@ -11,6 +11,7 @@ import {
   computeStats,
   estimateYarn,
   resolveGauge,
+  projectGaugeLabel,
   colorName,
   createProject,
   addProject,
@@ -23,6 +24,8 @@ const STORAGE_KEY = "knit-chart-projects-v1";
 const EXTRA_COLORS = ["#8a6f62", "#d9a441", "#6b5b95", "#4f7c8a", "#b5483f", "#3e5f4a"];
 const defaults = { cols: 48, letterHeight: 20, mode: "knit", gaugeId: "dk" };
 const defaultCustomGauge = { stitches: 22, rows: 30, count: 14 };
+const defaultStrands = 2;
+const defaultAllowance = 10;
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -40,6 +43,10 @@ const els = {
   customStitches: $("custom-stitches"),
   customRows: $("custom-rows"),
   customCount: $("custom-count"),
+  strandField: $("strand-field"),
+  strands: $("strand-input"),
+  allowance: $("allowance-input"),
+  allowanceOut: $("allowance-output"),
   cols: $("cols-input"),
   colsOut: $("cols-output"),
   letter: $("letter-input"),
@@ -60,6 +67,8 @@ const els = {
   instructionHelp: $("instruction-help"),
   rowCount: $("row-count"),
   orientation: $("orientation-note"),
+  print: $("print-chart"),
+  printMeta: $("print-meta"),
   download: $("download-png"),
   copy: $("copy-instructions"),
   saveForm: $("save-form"),
@@ -78,6 +87,8 @@ const state = {
   mode: defaults.mode,
   gaugeId: defaults.gaugeId,
   customGauge: { ...defaultCustomGauge },
+  strands: defaultStrands,
+  allowance: defaultAllowance,
   palette: PALETTE_PRESETS[0].colors.slice(0, 3).map((c) => ({ ...c })),
   chart: null,
   instructions: [],
@@ -120,6 +131,7 @@ function updateOutputs() {
   els.letterOut.textContent = `${state.letterHeight}단`;
   els.paletteCount.value = String(state.palette.length);
   els.paletteCountOut.textContent = `${state.palette.length}색`;
+  els.allowanceOut.textContent = `+${state.allowance}%`;
 }
 
 function updateOrientation() {
@@ -168,6 +180,8 @@ function updateGaugeUI() {
   els.customGauge.hidden = !custom;
   els.customKnit.hidden = cross;
   els.customCross.hidden = !cross;
+  els.strandField.hidden = !cross;
+  els.strands.value = String(state.strands);
 }
 
 function setControlsFromState() {
@@ -175,6 +189,7 @@ function setControlsFromState() {
   els.mode.value = state.mode;
   els.cols.value = String(state.cols);
   els.letter.value = String(state.letterHeight);
+  els.allowance.value = String(state.allowance);
   populateGauges();
   syncCustomInputs();
   updateGaugeUI();
@@ -229,7 +244,11 @@ function renderStats(stats, yarn) {
   addStat(fragment, "완성 높이", `${stats.heightCm} cm`);
   addStat(fragment, "도안 크기", `${stats.cols}코 × ${stats.rows}단`);
   addStat(fragment, "전체 코", `${stats.totalStitches.toLocaleString("ko-KR")}코`);
-  addStat(fragment, "실 소요량", `약 ${yarn.totalMeters} m`);
+  addStat(
+    fragment,
+    `실 소요량(+${yarn.allowancePercent}%)`,
+    `약 ${yarn.totalMeters} m`,
+  );
   els.stats.replaceChildren(fragment);
 }
 
@@ -264,6 +283,17 @@ function renderInstructions(instructions) {
   }
   els.instructions.replaceChildren(fragment);
   els.rowCount.textContent = `${instructions.length}단`;
+}
+
+function renderPrintMeta(text, gauge, stats, yarn) {
+  const modeText = state.mode === "cross" ? "십자수" : "니트";
+  const strandText = state.mode === "cross" ? ` · ${yarn.strands}가닥` : "";
+  els.printMeta.textContent = [
+    `${text} · ${modeText} 도안`,
+    gauge.name + strandText,
+    `${stats.cols}코 × ${stats.rows}단 · 완성 약 ${stats.widthCm} × ${stats.heightCm} cm`,
+    `실 소요량 약 ${yarn.totalMeters} m (+${yarn.allowancePercent}% 여유 포함)`,
+  ].join("  |  ");
 }
 
 function renderPreview({ showError = false } = {}) {
@@ -309,12 +339,19 @@ function renderPreview({ showError = false } = {}) {
     cells: colored.cells,
     colors: state.palette,
     mode: state.mode,
+    gauge,
+    text: validation.text,
   };
   state.instructions = instructions;
-  const yarn = estimateYarn(colored.cells, state.palette, gauge, state.mode);
-  renderStats(computeStats(colored.cells, state.palette, gauge), yarn);
+  const yarn = estimateYarn(colored.cells, state.palette, gauge, state.mode, {
+    strands: state.strands,
+    allowance: state.allowance,
+  });
+  const stats = computeStats(colored.cells, state.palette, gauge);
+  renderStats(stats, yarn);
   renderLegend(colored.counts, yarn);
   renderInstructions(instructions);
+  renderPrintMeta(validation.text, gauge, stats, yarn);
   els.canvas.setAttribute(
     "aria-label",
     `${validation.text} 도안, ${layout.cols}코 × ${layout.rows}단`,
@@ -363,7 +400,7 @@ function renderProjects() {
     const meta = document.createElement("div");
     meta.className = "project-meta";
     const modeText = project.mode === "cross" ? "십자수" : "니트";
-    meta.textContent = `${modeText} · ${project.cols}코 · ${formatSavedAt(project.savedAt)}`;
+    meta.textContent = `${modeText} · ${projectGaugeLabel(project)} · ${project.cols}코 · ${formatSavedAt(project.savedAt)}`;
     info.append(name, meta);
     const load = document.createElement("button");
     load.type = "button";
@@ -408,6 +445,8 @@ function loadProject(id) {
     rows: clampInt(custom.rows, 4, 80, defaultCustomGauge.rows),
     count: clampInt(custom.count, 6, 32, defaultCustomGauge.count),
   };
+  state.strands = clampInt(project.strands, 1, 3, defaultStrands);
+  state.allowance = clampInt(project.allowance, 10, 20, defaultAllowance);
   const palette = Array.isArray(project.palette) ? project.palette : [];
   state.palette = palette
     .slice(0, LIMITS.paletteMax)
@@ -487,6 +526,15 @@ function bindEvents() {
     state.customGauge.count = clampInt(els.customCount.value, 6, 32, defaultCustomGauge.count);
     renderPreview();
   });
+  els.strands.addEventListener("change", () => {
+    state.strands = clampInt(els.strands.value, 1, 3, defaultStrands);
+    renderPreview();
+  });
+  els.allowance.addEventListener("input", () => {
+    state.allowance = clampInt(els.allowance.value, 10, 20, defaultAllowance);
+    updateOutputs();
+    renderPreview();
+  });
   els.cols.addEventListener("input", () => {
     state.cols = clampInt(els.cols.value, LIMITS.colsMin, LIMITS.colsMax, defaults.cols);
     updateOutputs();
@@ -539,6 +587,8 @@ function bindEvents() {
     state.mode = defaults.mode;
     state.gaugeId = defaults.gaugeId;
     state.customGauge = { ...defaultCustomGauge };
+    state.strands = defaultStrands;
+    state.allowance = defaultAllowance;
     state.palette = PALETTE_PRESETS[0].colors.slice(0, 3).map((c) => ({ ...c }));
     setControlsFromState();
     renderSwatches();
@@ -571,6 +621,13 @@ function bindEvents() {
     } catch {
       setStatus("PNG를 만들지 못했어요. 다시 시도해 주세요.");
     }
+  });
+  els.print.addEventListener("click", () => {
+    if (!state.chart) {
+      setStatus("먼저 문구를 입력해 도안을 만들어 주세요.");
+      return;
+    }
+    window.print();
   });
   els.copy.addEventListener("click", async () => {
     if (!state.instructions.length) {

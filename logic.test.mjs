@@ -19,6 +19,7 @@ import {
   computeStats,
   estimateYarn,
   createProject,
+  projectGaugeLabel,
   addProject,
   removeProject,
   parseProjects,
@@ -362,4 +363,78 @@ test("createProject stores cross gauge and custom gauge values", () => {
     "2026-12-03T00:00:00.000Z",
   );
   assert.equal(fallback.gaugeId, "aida-14");
+});
+
+test("estimateYarn scales cross-stitch yarn by strand count", () => {
+  const cells = Array.from({ length: 10 }, () => Array(10).fill(0));
+  const gauge = crossCountGauge(14);
+  const one = estimateYarn(cells, PALETTE_PRESETS[3].colors, gauge, "cross", {
+    strands: 1,
+  });
+  const three = estimateYarn(cells, PALETTE_PRESETS[3].colors, gauge, "cross", {
+    strands: 3,
+  });
+  assert.equal(one.strands, 1);
+  assert.equal(one.cmPerStitch, 0.59);
+  assert.equal(one.totalMeters, 0.59);
+  assert.equal(three.strands, 3);
+  assert.equal(three.cmPerStitch, 1.77);
+  assert.equal(three.totalMeters, 1.77);
+});
+
+test("estimateYarn adds the requested allowance to every estimate", () => {
+  const cells = Array.from({ length: 10 }, () => Array(10).fill(0));
+  const yarn = estimateYarn(cells, PALETTE_PRESETS[3].colors, GAUGES[1], "knit", {
+    allowance: 20,
+  });
+  assert.equal(yarn.allowancePercent, 20);
+  assert.equal(yarn.baseTotalMeters, 1.82);
+  assert.equal(yarn.totalMeters, 2.18);
+  assert.deepEqual(yarn.perColorMeters, [2.18, 0]);
+});
+
+test("createProject stores and clamps strand count and allowance", () => {
+  const project = createProject(
+    {
+      text: "별",
+      mode: "cross",
+      gaugeId: "aida-14",
+      strands: 9,
+      allowance: 99,
+      palette: [{ hex: "#fff", name: "배경" }, { hex: "#000", name: "먹" }],
+    },
+    "p4",
+    "2026-12-03T00:00:00.000Z",
+  );
+  assert.equal(project.strands, 3);
+  assert.equal(project.allowance, 20);
+  const fallback = createProject(
+    { text: "별", mode: "knit", gaugeId: "dk" },
+    "p5",
+    "2026-12-03T00:00:00.000Z",
+  );
+  assert.equal(fallback.strands, 2);
+  assert.equal(fallback.allowance, 10);
+});
+
+test("projectGaugeLabel describes the saved gauge, count and strands", () => {
+  const knit = createProject(
+    { text: "봄", mode: "knit", gaugeId: "dk" },
+    "p6",
+    "2026-12-03T00:00:00.000Z",
+  );
+  assert.equal(projectGaugeLabel(knit), GAUGES[1].name);
+  const cross = createProject(
+    {
+      text: "별",
+      mode: "cross",
+      gaugeId: "custom",
+      strands: 3,
+      customGauge: { count: 18 },
+    },
+    "p7",
+    "2026-12-03T00:00:00.000Z",
+  );
+  assert.equal(projectGaugeLabel(cross), "직접 입력 · 18카운트 · 3가닥");
+  assert.equal(projectGaugeLabel(null), "");
 });

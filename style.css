@@ -727,11 +727,85 @@ summary:focus-visible {
   }
 }
 
+.print-meta {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  :root,
+  body {
+    background: #fff;
+  }
+
+  .site-header,
+  .controls,
+  .projects,
+  .tips,
+  .site-footer,
+  .status,
+  .skip-link,
+  .actions,
+  .panel-heading,
+  .empty-state {
+    display: none !important;
+  }
+
+  .layout {
+    display: block;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .panel.preview {
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+  }
+
+  #chart-area {
+    display: block !important;
+  }
+
+  .canvas-wrap {
+    overflow: visible;
+    border: 0;
+    padding: 0;
+  }
+
+  #chart-canvas {
+    max-width: 100%;
+    height: auto;
+  }
+
+  .print-meta {
+    display: block;
+    margin: 0 0 10px;
+    font-size: 11px;
+    line-height: 1.5;
+    color: #333;
+  }
+
+  .stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .legend,
+  .instructions {
+    break-inside: avoid;
+  }
+
+  .instruction-list {
+    max-height: none;
+    overflow: visible;
   }
 }
